@@ -424,7 +424,7 @@
     </header>
 
     <!-- Mobile Pane Toggle -->
-    <div class="mobile-switch p-2 bg-[#070a0e] border-b border-white/[0.06] gap-1.5 shrink-0">
+    <div class="mobile-switch lg:hidden p-2 bg-[#070a0e] border-b border-white/[0.06] gap-1.5 shrink-0">
         <button id="mobChatBtn" onclick="setMobilePane('chat')" class="btn btn-sm btn-primary">Prompt &amp; Voice</button>
         <button id="mobCanvasBtn" onclick="setMobilePane('canvas')" class="btn btn-sm btn-ghost">Pipeline &amp; Diff</button>
     </div>
@@ -480,12 +480,12 @@
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="min-w-0 flex-1">
                         <div id="statusBadge" class="text-[11px] font-mono text-slate-300 truncate">Ready</div>
                         <div id="engineLabel" class="text-[10px] font-mono text-slate-500 truncate mt-0.5">Voice: ready</div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                         <button id="downloadCodeBtn" class="btn btn-ghost btn-sm is-empty" title="Download patched Python code">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                             <span>.py</span>
@@ -687,9 +687,9 @@
                     return;
                 }
                 list.innerHTML = convs.map((c) => `
-                    <div class="conv-item ${c.id === activeConversationId ? "active" : ""}" role="button" tabindex="0" onclick="openConversation('${escapeHtml(c.id)}')" onkeydown="if(event.key==='Enter')openConversation('${escapeHtml(c.id)}')">
-                        <span class="truncate">${escapeHtml(c.title || "Untitled chat")}</span>
-                        <button type="button" class="text-slate-500 hover:text-rose-400 p-1 shrink-0" aria-label="Delete chat" onclick="event.stopPropagation(); deleteConversation('${escapeHtml(c.id)}')">
+                    <div class="conv-item ${c.id === activeConversationId ? "active" : ""}">
+                        <button type="button" class="flex-1 min-w-0 text-left truncate" onclick="openConversation('${escapeHtml(c.id)}')">${escapeHtml(c.title || "Untitled chat")}</button>
+                        <button type="button" class="text-slate-500 hover:text-rose-400 p-1 shrink-0" aria-label="Delete chat" onclick="deleteConversation('${escapeHtml(c.id)}')">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
                         </button>
                     </div>
@@ -1018,10 +1018,10 @@
             const raw = JSON.stringify(obj, null, 2);
             latestJsonRaw = raw;
             const esc = escapeHtml(raw);
-            return esc.replace(/(&quot;(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\&])*?&quot;(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (m) => {
+            return esc.replace(/("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)/g, (m) => {
                 let cls = "j-num";
-                if (m.startsWith("&quot;")) cls = m.endsWith(":") ? "j-key" : "j-str";
-                else if (/true|false/.test(m)) cls = "j-bool";
+                if (m.startsWith('"')) cls = m.endsWith(":") ? "j-key" : "j-str";
+                else if (m === "true" || m === "false") cls = "j-bool";
                 else if (m === "null") cls = "j-null";
                 return `<span class="${cls}">${m}</span>`;
             });

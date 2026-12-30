@@ -116,7 +116,7 @@ def _summarize(result: dict, approved: bool):
             " Open the timeline to see the failed step."
         return f"Pipeline stopped (status: {status}).{extra}", "fail"
     if not approved:
-        return f"Plan preview ready (status: {status}). Review the timeline and diff, then click Approve & PR.", "ok"
+        return f"Plan preview ready (status: {status}). Review the timeline and diff, then click Approve & Run.", "ok"
     return f"Pipeline finished (status: {status}). Review the diff and audit log before merging.", "ok"
 
 
