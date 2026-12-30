@@ -66,10 +66,8 @@ PIPELINE_STEPS = [
 ]
 PACKAGING_STEP = "Packaging Download Artifacts (.patch / .py)"
 
-# All users share one demo_repo on disk, so agent runs are serialized.
+# All users share the agent lock to bound CPU/memory usage on single-instance hosts.
 RUN_LOCK = threading.Lock()
-# Remember who made the last approved change so nobody can undo someone else's work.
-_last_change = {"user_id": None}
 
 
 def _execute(prompt: str, approved: bool, user_id: str) -> dict:
@@ -86,8 +84,6 @@ def _execute(prompt: str, approved: bool, user_id: str) -> dict:
         raise HTTPException(status_code=503, detail="The agent is busy with another run. Please try again shortly.")
     try:
         result = run_agent_pipeline(prompt, approved=approved, user_id=user_id)
-        if approved and isinstance(result, dict) and result.get("status") == "success":
-            _last_change["user_id"] = user_id
     finally:
         RUN_LOCK.release()
 
@@ -193,13 +189,9 @@ def run_agent(req: AgentRequest, user: dict = Depends(current_user)):
 @app.post("/api/undo", dependencies=[Depends(check_origin)])
 @app.post("/api/undo/", dependencies=[Depends(check_origin)])
 def undo_action(user: dict = Depends(current_user)):
-    owner = _last_change["user_id"]
-    if owner not in (None, user["id"]):
-        raise HTTPException(status_code=403, detail="The last change was made by another user, so you can't roll it back.")
     user_workspace = get_user_workspace(user["id"])
     with RUN_LOCK:
         message = undo_last_changes(user_workspace)
-    _last_change["user_id"] = None
     return {"status": "success", "message": message}
 
 

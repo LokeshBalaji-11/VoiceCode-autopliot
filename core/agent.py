@@ -99,6 +99,8 @@ def run_agent_pipeline(prompt: str, approved: bool = False, user_id: str = "gues
     for patch in agent_response.patches:
         if not apply_patch_to_file(patch.file_path, patch.search_block, patch.replace_block, user_workspace):
             timeline[-1]["status"] = "failed"
+            timeline.append({"step": "Creating Isolated Feature Branch & Staging Files", "status": "skipped"})
+            timeline.append({"step": "Committing Changes & Preparing PR Payload", "status": "skipped"})
             msg = f"Failed to apply patch to {patch.file_path} (search block did not match)."
             discard_uncommitted_changes(user_workspace)
             return {
@@ -128,6 +130,8 @@ def run_agent_pipeline(prompt: str, approved: bool = False, user_id: str = "gues
     if not pytest_success:
         timeline[-1]["status"] = "failed"
         timeline[-1]["message"] = "Pytest suite failed after self-healing retry."
+        timeline.append({"step": "Creating Isolated Feature Branch & Staging Files", "status": "skipped"})
+        timeline.append({"step": "Committing Changes & Preparing PR Payload", "status": "skipped"})
         discard_uncommitted_changes(user_workspace)
         return {
             "status": "failed",

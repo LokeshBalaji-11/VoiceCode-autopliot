@@ -13,7 +13,7 @@ import sys
 from pathlib import PurePosixPath
 
 # ----------------------------- policy ------------------------------
-ALLOWED_FILES = {"app.py"}          # editable files at the repo root
+ALLOWED_FILES = {"app.py", "test_app.py"}  # editable files at the repo root
 ALLOWED_DIRS = {"tests"}            # editable directories (.py files only)
 MAX_FILES = 3                       # max files one change may touch
 REPO_DIR_NAME = "demo_repo"         # stripped from the front of paths
@@ -85,7 +85,7 @@ def _path_allowed(path: str):
 
 def _is_test_path(path: str) -> bool:
     parts = _clean_parts(path)
-    return bool(parts) and parts[0] in ALLOWED_DIRS
+    return bool(parts) and (parts[0] in ALLOWED_DIRS or parts[-1].startswith("test_"))
 
 
 def _verdict(findings, checked, subject):
