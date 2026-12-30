@@ -5,7 +5,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .agent_workspace/.env
-__pycache__/
-
 workspaces/
-venv/
+data/
+.vercel/

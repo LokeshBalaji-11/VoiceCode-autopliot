@@ -23,7 +23,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-DB_PATH = Path(os.getenv("VCA_DB_PATH", "data/autopilot.db"))
+_DEFAULT_DB = "/tmp/autopilot.db" if os.getenv("VERCEL") else "data/autopilot.db"
+DB_PATH = Path(os.getenv("VCA_DB_PATH", _DEFAULT_DB))
 SESSION_TTL = 60 * 60 * 24 * 14      # 14 days
 GUEST_TTL = 60 * 60 * 24             # 24 hours
 MAX_CONVERSATIONS = 200

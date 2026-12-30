@@ -18,8 +18,8 @@ from pydantic import BaseModel, Field
 from core import accounts
 
 COOKIE_NAME = "vca_session"
-# Set VCA_SECURE_COOKIES=1 when you deploy behind HTTPS.
-SECURE_COOKIES = os.getenv("VCA_SECURE_COOKIES", "0") == "1"
+# Automatically enforce Secure cookies on HTTPS/Vercel unless explicitly overridden.
+SECURE_COOKIES = os.getenv("VCA_SECURE_COOKIES", "1" if os.getenv("VERCEL") else "0") == "1"
 
 
 # ------------------------------ guards -------------------------------

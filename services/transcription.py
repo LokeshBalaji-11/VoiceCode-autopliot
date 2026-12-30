@@ -14,7 +14,7 @@ import os
 import sys
 
 from dotenv import load_dotenv
-load_dotenv(override=True)
+load_dotenv()
 def _get_key() -> str:
     """Return the configured key, or an empty string if missing/placeholder."""
     key = os.getenv("ASSEMBLYAI_API_KEY", "").strip()

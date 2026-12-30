@@ -5,7 +5,6 @@ Powers the web interface and receives external triggers.
 Accounts: every agent run, upload and chat belongs to a signed-in user
 (or a 24-hour guest). See core/accounts.py and workflows/account_routes.py.
 """
-from workflows.transcribe_route import router as transcribe_router
 import os
 import re
 import threading
@@ -18,7 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from core import accounts
-from core.agent import run_agent_pipeline
+from core.agent import get_user_workspace, run_agent_pipeline
 from core.artifacts import build_artifacts
 from core.git_ops import undo_last_changes
 from services.transcription import check_assemblyai_availability
@@ -30,8 +29,7 @@ accounts.init_db()
 
 app = FastAPI(title="VoiceCode Autopilot API", version="2.0.0", redirect_slashes=False)
 
-# The studio is served from this same server, so cross-origin access is not needed.
-# Keep this list explicit: never combine "*" with credentials.
+# All origins default to same-origin; override via VCA_ALLOWED_ORIGINS when needed.
 ALLOWED_ORIGINS = [
     o.strip()
     for o in os.getenv("VCA_ALLOWED_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(",")
@@ -44,9 +42,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(transcribe_router)
 app.include_router(account_router)
-# Voice uploads cost AssemblyAI credit, so they require a signed-in user.
+# Voice uploads cost AssemblyAI credit, so require a signed-in user and same-origin request.
 app.include_router(transcribe_router, dependencies=[Depends(current_user), Depends(check_origin)])
 
 
@@ -84,20 +81,22 @@ def _execute(prompt: str, approved: bool, user_id: str) -> dict:
         return {"status": "blocked", "message": verdict["explanation"],
                 "timeline": [screening] + skipped, "prompt_audit": verdict}
 
-    # Steps 2-6 of 7: the existing agent pipeline (one run at a time)
+    # Steps 2-6 of 7: the agent pipeline (one run at a time, isolated per user)
     if not RUN_LOCK.acquire(timeout=120):
         raise HTTPException(status_code=503, detail="The agent is busy with another run. Please try again shortly.")
     try:
-        result = run_agent_pipeline(prompt, approved=approved)
-        if approved:
+        result = run_agent_pipeline(prompt, approved=approved, user_id=user_id)
+        if approved and isinstance(result, dict) and result.get("status") == "success":
             _last_change["user_id"] = user_id
     finally:
         RUN_LOCK.release()
 
     if isinstance(result, dict):
-        # Step 7 of 7: package the downloadable artifacts
+        # Step 7 of 7: package the downloadable artifacts against the workspace used
         try:
-            result["artifacts"] = build_artifacts((result.get("plan") or {}).get("patches", []))
+            patches = (result.get("plan") or {}).get("patches", [])
+            repo_dir = result.pop("_workspace_dir", None) or get_user_workspace(user_id)
+            result["artifacts"] = build_artifacts(patches, repo_dir=repo_dir)
             art = result["artifacts"]
             packaging = "completed" if (art["patch"] or art["files"]) else "skipped"
         except Exception as e:
@@ -133,6 +132,24 @@ def _save(user_id, conversation_id, role, content, tone=None, run=None):
 def health_check():
     return {"status": "ok", "service": "voicecode-autopilot-api"}
 
+
+@app.get("/api/system/status")
+def system_status():
+    """Public capability summary without exposing secrets."""
+    aai = check_assemblyai_availability()
+    llm_configured = bool(
+        os.getenv("SGLANG_BASE_URL", "").strip()
+        or (os.getenv("FALLBACK_LLM_API_KEY", "").strip() not in ("", "dummy-key"))
+    )
+    serverless = bool(os.getenv("VERCEL"))
+    return {
+        "mode": "serverless" if serverless else "local",
+        "assemblyai_enabled": bool(aai.get("enabled")),
+        "voice_mode": aai.get("mode", "fallback"),
+        "llm_configured": llm_configured,
+        "llm_mode": "live" if llm_configured else "demo_fallback",
+    }
+
 @app.post("/api/run", dependencies=[Depends(check_origin)])
 @app.post("/api/run/", dependencies=[Depends(check_origin)])
 def run_agent(req: AgentRequest, user: dict = Depends(current_user)):
@@ -161,9 +178,9 @@ def run_agent(req: AgentRequest, user: dict = Depends(current_user)):
         result = _execute(prompt, req.approved, user["id"])
     except HTTPException:
         raise
-    except Exception as e:
-        _save(user["id"], conversation_id, "agent", f"Request failed: {e}", tone="fail")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        _save(user["id"], conversation_id, "agent", "Request failed due to an internal server error.", tone="fail")
+        raise HTTPException(status_code=500, detail="Internal error while running the pipeline. Please retry.")
 
     text, tone = _summarize(result, req.approved)
     _save(user["id"], conversation_id, "agent", text, tone=tone, run=result)
@@ -179,8 +196,9 @@ def undo_action(user: dict = Depends(current_user)):
     owner = _last_change["user_id"]
     if owner not in (None, user["id"]):
         raise HTTPException(status_code=403, detail="The last change was made by another user, so you can't roll it back.")
+    user_workspace = get_user_workspace(user["id"])
     with RUN_LOCK:
-        message = undo_last_changes()
+        message = undo_last_changes(user_workspace)
     _last_change["user_id"] = None
     return {"status": "success", "message": message}
 

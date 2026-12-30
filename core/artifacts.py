@@ -8,7 +8,9 @@ REPO_DIR = Path(os.getenv("DEMO_REPO_DIR", "demo_repo"))
 def _resolve(file_path: str, repo_dir: Path):
     root = repo_dir.resolve()
     raw = Path(file_path)
-    for candidate in (repo_dir / raw, raw, repo_dir / raw.name):
+    parts = [p for p in raw.parts if p not in ("", ".")]
+    stripped = Path(*parts[1:]) if (parts and parts[0] == "demo_repo" and len(parts) > 1) else raw
+    for candidate in (repo_dir / stripped, repo_dir / raw, raw, repo_dir / raw.name):
         try:
             resolved = candidate.resolve()
             resolved.relative_to(root)  # must stay inside the repo folder

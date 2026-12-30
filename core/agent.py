@@ -1,136 +1,177 @@
 """
 Main Agent Orchestrator.
-Coordinates planning, patching, pytest self-correction loops, and git workflows.
+Coordinates spec parsing, patch generation, pre-execution safety audit,
+isolated workspace patching, pytest self-healing loops, and git workflows.
 """
-import time
+import os
+import re
+import shutil
 from pathlib import Path
-from core.schemas import CodingSpec, AgentResponse
-from core.git_ops import apply_patch_to_file, run_pytest_suite, execute_git_workflow, discard_uncommitted_changes
+
+from core.git_ops import (
+    apply_patch_to_file,
+    discard_uncommitted_changes,
+    execute_git_workflow,
+    run_pytest_suite,
+)
 from core.safety_audit import run_safety_audit
-from services.sglang_engine import generate_spec_from_prompt, generate_agent_patches
+from services.sglang_engine import generate_agent_patches, generate_spec_from_prompt
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-def get_repo_context(user_workspace) -> str:
-    """Reads the user's private workspace files to give full context to the LLM."""
-    app_code = (user_workspace / "app.py").read_text(encoding="utf-8")
-    test_code = (user_workspace / "test_app.py").read_text(encoding="utf-8")
-    return f"--- {user_workspace.name}/app.py ---\n{app_code}\n--- {user_workspace.name}/test_app.py ---\n{test_code}"
+WORKSPACES_ROOT = Path(os.getenv("VCA_WORKSPACES_DIR", "/tmp/workspaces" if os.getenv("VERCEL") else str(REPO_ROOT / "workspaces")))
 
-def run_agent_pipeline(prompt, approved=False, user_id="guest"):
-    """Executes the full agent workflow from prompt to PR."""
-    import shutil
-    
-    # 1. Create a unique path using the user's ID
-    user_workspace = REPO_ROOT / "workspaces" / user_id / "demo_repo"
-    
-    # 2. Copy a fresh template for them to use if it doesn't exist
+
+def get_user_workspace(user_id: str) -> Path:
+    """Returns a sanitized, isolated workspace path for the given user_id."""
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "_", user_id or "guest")[:64] or "guest"
+    return WORKSPACES_ROOT / safe_id / "demo_repo"
+
+
+def _ensure_workspace(user_workspace: Path) -> None:
     if not user_workspace.exists():
         user_workspace.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(REPO_ROOT / "demo_repo", user_workspace)
+        shutil.copytree(
+            REPO_ROOT / "demo_repo",
+            user_workspace,
+            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git", "*.pyc"),
+        )
+
+
+def get_repo_context(user_workspace: Path) -> str:
+    """Reads the user's private workspace files to give context to the LLM."""
+    parts = []
+    for name in ("app.py", "test_app.py"):
+        f = user_workspace / name
+        if f.is_file():
+            parts.append(f"--- demo_repo/{name} ---\n{f.read_text(encoding='utf-8')}")
+    return "\n".join(parts)
+
+
+def run_agent_pipeline(prompt: str, approved: bool = False, user_id: str = "guest") -> dict:
+    """Executes the isolated agent workflow from prompt to PR payload."""
+    user_workspace = get_user_workspace(user_id)
+    _ensure_workspace(user_workspace)
 
     timeline = []
-    # Step 1: Generate Spec
-    timeline.append({"step": "spec_generation", "status": "running", "message": "Parsing user prompt into structured spec..."})
+    # Step 1: Spec Generation
+    timeline.append({"step": "Parsing User Specification & Context", "status": "running"})
     spec = generate_spec_from_prompt(prompt)
     timeline[-1]["status"] = "completed"
     timeline[-1]["spec"] = spec.model_dump()
 
-    # Step 2: Generate Patches & Plan
-    timeline.append({"step": "plan_generation", "status": "running", "message": "Generating code patch plan via Grok..."})
-    repo_context = get_repo_context(REPO_ROOT / "demo_repo")
+    # Step 2: Patch Plan Generation
+    timeline.append({"step": "Generating Architecture & Search-Replace Patches", "status": "running"})
+    repo_context = get_repo_context(user_workspace)
     agent_response = generate_agent_patches(spec, repo_context)
+    plan_payload = agent_response.model_dump()
     timeline[-1]["status"] = "completed"
-    timeline[-1]["plan"] = agent_response.model_dump()
+    timeline[-1]["plan"] = plan_payload
 
     if not approved:
         return {
             "status": "pending_approval",
             "spec": spec.model_dump(),
-            "plan": agent_response.model_dump(),
+            "plan": plan_payload,
             "timeline": timeline,
+            "_workspace_dir": str(user_workspace),
         }
 
-    # Step 3: Apply Patches
-    timeline.append({"step": "apply_patches", "status": "running", "message": "Applying structured patches to codebase..."})
-    for patch in agent_response.patches:
-        success = apply_patch_to_file(patch.file_path, patch.search_block, patch.replace_block, REPO_ROOT / "demo_repo")
-        if not success:
-            timeline[-1]["status"] = "failed"
-            return {"status": "error", "message": f"Failed to apply patch to {patch.file_path}", "timeline": timeline}
-    timeline[-1]["status"] = "completed"
-
-    # Step 04: Pytest Verification with Self-Healing
-    timeline.append({"step": "pytest_attempt_1", "status": "running"})
-    pytest_success, pytest_logs = run_pytest_suite(REPO_ROOT / "demo_repo")
-    
-    if pytest_success:
-        timeline[-1]["status"] = "passed"
-    else:
-        timeline[-1]["status"] = "failed"
-        
-        if approved:
-            # NEXT-LEVEL FEATURE: Self-Correction Retry Loop
-            timeline.append({"step": "ai_self_correction_patch", "status": "running"})
-            
-            # Send error logs back to the LLM to generate a fix patch
-            fix_prompt = f"{prompt}\n\nFIX THE FOLLOWING PYTEST ERROR:\n{pytest_logs}"
-            fix_response = generate_agent_patches(fix_prompt, get_repo_context(REPO_ROOT / "demo_repo"))
-            
-            if fix_response and hasattr(fix_response, "patches"):
-                for patch in fix_response.patches:
-                    apply_patch_to_file(REPO_ROOT / "demo_repo", patch.file_path, patch.search_block, patch.replace_block)
-                timeline[-1]["status"] = "completed"
-                
-                # Run pytest attempt 2
-                timeline.append({"step": "pytest_attempt_2", "status": "running"})
-                retry_success, retry_logs = run_pytest_suite(REPO_ROOT / "demo_repo")
-                if retry_success:
-                    timeline[-1]["status"] = "passed"
-                    pytest_success = True
-                else:
-                    timeline[-1]["status"] = "failed"
-                    pytest_logs = retry_logs
-            else:
-                timeline[-1]["status"] = "failed"
-    # Step 4.5: Safety Audit Gate (Between Pytest and Git Commit)
-    timeline.append({"step": "safety_audit", "status": "running", "message": "Running pre-commit safety audit (secrets, allowlist, commands, deleted tests)..."})
+    # Pre-execution Safety Audit (BEFORE applying patches or running pytest)
     audit_result = run_safety_audit(agent_response.patches)
-    if isinstance(audit_result, bool):
-      audit_result = {"allowed": audit_result, "reasons": []}
-    timeline[-1]["audit"] = audit_result
-    if not audit_result["allowed"]:
-        timeline[-1]["status"] = "failed"
-        timeline[-1]["message"] = "Blocked by Safety Audit: " + "; ".join(audit_result["reasons"])
-        discard_uncommitted_changes()
+    if not audit_result.get("allowed", False):
+        reasons = audit_result.get("reasons") or [audit_result.get("explanation", "Blocked by safety policy.")]
+        msg = "Blocked by Safety Audit: " + "; ".join(reasons)
+        timeline.append({"step": "Executing Pytest Test Suite Verification", "status": "skipped", "message": msg, "audit": audit_result})
+        timeline.append({"step": "Creating Isolated Feature Branch & Staging Files", "status": "skipped"})
+        timeline.append({"step": "Committing Changes & Preparing PR Payload", "status": "skipped"})
         return {
             "status": "blocked",
-            "message": "Blocked by Safety Audit: " + "; ".join(audit_result["reasons"]),
+            "message": msg,
+            "spec": spec.model_dump(),
+            "plan": plan_payload,
+            "audit": audit_result,
+            "timeline": timeline,
+            "_workspace_dir": str(user_workspace),
+        }
+
+    # Step 3: Apply patches & run pytest (with one self-healing attempt)
+    timeline.append({"step": "Executing Pytest Test Suite Verification", "status": "running"})
+    for patch in agent_response.patches:
+        if not apply_patch_to_file(patch.file_path, patch.search_block, patch.replace_block, user_workspace):
+            timeline[-1]["status"] = "failed"
+            msg = f"Failed to apply patch to {patch.file_path} (search block did not match)."
+            discard_uncommitted_changes(user_workspace)
+            return {
+                "status": "error",
+                "message": msg,
+                "spec": spec.model_dump(),
+                "plan": plan_payload,
+                "audit": audit_result,
+                "timeline": timeline,
+                "_workspace_dir": str(user_workspace),
+            }
+
+    pytest_success, pytest_logs = run_pytest_suite(user_workspace)
+    if not pytest_success:
+        fix_prompt = f"{prompt}\n\nFIX THE FOLLOWING PYTEST ERROR:\n{pytest_logs}"
+        fix_response = generate_agent_patches(fix_prompt, get_repo_context(user_workspace))
+        fix_audit = run_safety_audit(fix_response.patches)
+        if fix_audit.get("allowed", False) and fix_response.patches:
+            applied_any = False
+            for patch in fix_response.patches:
+                if apply_patch_to_file(patch.file_path, patch.search_block, patch.replace_block, user_workspace):
+                    applied_any = True
+            if applied_any:
+                pytest_success, pytest_logs = run_pytest_suite(user_workspace)
+                plan_payload = fix_response.model_dump()
+
+    if not pytest_success:
+        timeline[-1]["status"] = "failed"
+        timeline[-1]["message"] = "Pytest suite failed after self-healing retry."
+        discard_uncommitted_changes(user_workspace)
+        return {
+            "status": "failed",
+            "message": "Tests failed after self-healing retry; workspace was rolled back.",
+            "spec": spec.model_dump(),
+            "plan": plan_payload,
             "audit": audit_result,
             "pytest_logs": pytest_logs,
             "timeline": timeline,
+            "_workspace_dir": str(user_workspace),
         }
-    timeline[-1]["status"] = "passed"
-    timeline[-1]["message"] = "Safety audit passed: " + "; ".join(audit_result["reasons"])
-
-    # Step 5: Git Branch & PR Workflow
-    timeline.append({"step": "git_workflow", "status": "running", "message": "Creating branch, committing, and opening Pull Request..."})
-    branch_name = f"autopilot-{int(time.time())}"
-    commit_msg = f"VoiceCode update: {prompt[:50]}"
-    git_result = execute_git_workflow(branch_name, commit_msg, user_workspace=REPO_ROOT / "demo_repo")
-     
-    
-    if not git_result["success"]:
-        timeline[-1]["status"] = "failed"
-        return {"status": "error", "message": git_result["message"], "timeline": timeline}
-
     timeline[-1]["status"] = "completed"
-    timeline[-1]["git_result"] = git_result
+    timeline[-1]["audit"] = audit_result
+
+    # Step 4: Branch creation & staging
+    timeline.append({"step": "Creating Isolated Feature Branch & Staging Files", "status": "running"})
+    branch_name = "autopilot"
+    commit_msg = f"VoiceCode update: {prompt[:50]}"
+    git_result = execute_git_workflow(branch_name, commit_msg, user_workspace=user_workspace)
+    if not git_result.get("success"):
+        timeline[-1]["status"] = "failed"
+        timeline.append({"step": "Committing Changes & Preparing PR Payload", "status": "skipped"})
+        return {
+            "status": "error",
+            "message": git_result.get("message", "Git workflow failed."),
+            "spec": spec.model_dump(),
+            "plan": plan_payload,
+            "audit": audit_result,
+            "timeline": timeline,
+            "_workspace_dir": str(user_workspace),
+        }
+    timeline[-1]["status"] = "completed"
+
+    # Step 5: Commit / PR payload
+    timeline.append({"step": "Committing Changes & Preparing PR Payload", "status": "completed", "git_result": git_result})
 
     return {
         "status": "success",
-        "message": "Pipeline completed successfully!",
+        "message": git_result.get("message", "Pipeline completed successfully!"),
+        "spec": spec.model_dump(),
+        "plan": plan_payload,
         "audit": audit_result,
         "git_result": git_result,
         "pytest_logs": pytest_logs,
         "timeline": timeline,
+        "_workspace_dir": str(user_workspace),
     }

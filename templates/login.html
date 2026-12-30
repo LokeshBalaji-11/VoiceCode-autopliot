@@ -3,200 +3,422 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign in | VoiceCode Autopilot</title>
+    <meta name="description" content="Sign in to VoiceCode Autopilot Studio — a voice-driven, safety-audited coding agent with isolated workspaces and automated verification.">
+    <meta name="theme-color" content="#050709">
+    <title>Sign in | VoiceCode Autopilot Studio</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
-            theme: { extend: { fontFamily: {
-                sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-                mono: ['JetBrains Mono', 'Fira Code', 'monospace']
-            } } }
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Space Grotesk"', 'system-ui', '-apple-system', 'sans-serif'],
+                        body: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+                    }
+                }
+            }
         }
     </script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-            --ring: rgba(255, 255, 255, 0.07);
+            --bg: #050709;
+            --surface: rgba(12, 16, 22, 0.78);
+            --surface-elevated: rgba(16, 22, 30, 0.92);
+            --border: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.14);
+            --accent: #10b981;
+            --accent-bright: #34d399;
+            --accent-cyan: #22d3ee;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+            --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+            --ease-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
         }
-        html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-        [hidden] { display: none !important; }
-        body { background: #060608; }
-        .glow { background: radial-gradient(55% 45% at 50% 0%, rgba(99, 102, 241, 0.16), transparent 70%); }
-        .dotted-grid {
-            background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-            background-size: 24px 24px;
-        }
-        .balance { text-wrap: balance; }
 
-        .surface { box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 40px -18px rgba(0, 0, 0, 0.7); }
-        .surface-sm { box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.3); }
+        html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; background: var(--bg); }
+        [hidden] { display: none !important; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow-x: hidden;
+        }
+        ::selection { background: rgba(16, 185, 129, 0.32); color: #fff; }
+        .font-display { font-family: 'Space Grotesk', system-ui, sans-serif; letter-spacing: -0.025em; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+
+        /* Layered animated ambient backdrop */
+        .backdrop {
+            position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0;
+        }
+        .orb {
+            position: absolute; border-radius: 999px; filter: blur(90px); opacity: 0.24;
+            will-change: transform;
+        }
+        .orb-a {
+            width: 34rem; height: 34rem; top: -12rem; left: 8%;
+            background: radial-gradient(circle, #10b981 0%, transparent 70%);
+            animation: driftA 18s ease-in-out infinite alternate;
+        }
+        .orb-b {
+            width: 28rem; height: 28rem; bottom: -10rem; right: 6%;
+            background: radial-gradient(circle, #06b6d4 0%, transparent 70%);
+            animation: driftB 22s ease-in-out infinite alternate;
+        }
+        .grid-plane {
+            position: absolute; inset: 0;
+            background-image:
+                linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+            background-size: 48px 48px;
+            mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 35%, transparent 100%);
+            -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 42%, #000 35%, transparent 100%);
+        }
+        .beam-line {
+            position: absolute; top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent 0%, rgba(16, 185, 129, 0.55) 35%, rgba(34, 211, 238, 0.55) 65%, transparent 100%);
+            opacity: 0.7;
+        }
+
+        /* Pointer-tracked spotlight cards */
+        .spotlight-card {
+            position: relative;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            backdrop-filter: blur(18px);
+            box-shadow: 0 24px 64px -28px rgba(0, 0, 0, 0.85);
+            overflow: hidden;
+            transition: border-color 240ms var(--ease-out);
+        }
+        .spotlight-card::before {
+            content: "";
+            position: absolute; inset: 0; pointer-events: none;
+            background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), rgba(16, 185, 129, 0.11), transparent 65%);
+            opacity: 0;
+            transition: opacity 280ms var(--ease-out);
+        }
+        .spotlight-card:hover::before { opacity: 1; }
+        .spotlight-card:hover { border-color: var(--border-strong); }
+
+        /* Animated audio wave emblem */
+        .wave-bars { display: inline-flex; align-items: center; gap: 2.5px; height: 18px; }
+        .wave-bars span {
+            display: block; width: 2.5px; border-radius: 999px;
+            background: linear-gradient(180deg, #6ee7b7, #10b981);
+            animation: eqPulse 1.3s ease-in-out infinite;
+        }
+        .wave-bars span:nth-child(1) { height: 6px; animation-delay: 0s; }
+        .wave-bars span:nth-child(2) { height: 13px; animation-delay: 0.18s; }
+        .wave-bars span:nth-child(3) { height: 17px; animation-delay: 0.36s; }
+        .wave-bars span:nth-child(4) { height: 10px; animation-delay: 0.54s; }
+
+        /* Controls */
+        .seg {
+            position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px;
+            border-radius: 0.75rem; background: rgba(6, 9, 13, 0.75); border: 1px solid var(--border);
+        }
+        .seg-thumb {
+            position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
+            border-radius: 0.55rem; background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            transition: transform 280ms var(--ease-spring);
+        }
+        .seg[data-mode="signup"] .seg-thumb { transform: translateX(100%); }
+        .seg button {
+            position: relative; z-index: 1; padding: 0.5rem 0; font-size: 0.75rem; font-weight: 600;
+            color: var(--muted); border-radius: 0.55rem; cursor: pointer;
+            transition: color 180ms var(--ease-out);
+        }
+        .seg button[aria-selected="true"] { color: #f8fafc; }
 
         .field {
-            width: 100%; padding: 0.625rem 0.75rem; font-size: 0.8125rem; color: #e4e4e7;
-            background: rgba(24, 24, 27, 0.9); border-radius: 0.75rem;
-            box-shadow: 0 0 0 1px var(--ring), inset 0 1px 2px rgba(0, 0, 0, 0.4);
-            transition: box-shadow 160ms var(--ease-out);
+            width: 100%; padding: 0.675rem 0.85rem; font-size: 0.8125rem; color: #f8fafc;
+            background: rgba(6, 9, 13, 0.82); border: 1px solid var(--border); border-radius: 0.75rem;
+            transition: border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out);
         }
-        .field::placeholder { color: #52525b; }
+        .field::placeholder { color: #64748b; }
+        .field:hover { border-color: var(--border-strong); }
         .field:focus {
             outline: none;
-            box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.7), 0 0 0 4px rgba(99, 102, 241, 0.15), inset 0 1px 2px rgba(0, 0, 0, 0.4);
+            border-color: rgba(16, 185, 129, 0.75);
+            box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
         }
 
         .btn {
-            display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-            padding: 0.625rem 0.875rem; font-size: 0.8125rem; font-weight: 600; border-radius: 0.75rem;
-            cursor: pointer; user-select: none; width: 100%;
-            transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+            position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+            width: 100%; min-height: 44px; padding: 0.65rem 1rem; border-radius: 0.75rem;
+            font-size: 0.8125rem; font-weight: 600; cursor: pointer; user-select: none; overflow: hidden;
+            transition: transform 160ms var(--ease-out), background-color 180ms var(--ease-out), border-color 180ms var(--ease-out), box-shadow 200ms var(--ease-out);
         }
-        .btn:active { transform: scale(0.98); }
-        .btn:focus-visible, .seg button:focus-visible, .link-btn:focus-visible {
-            outline: none; box-shadow: 0 0 0 2px #09090b, 0 0 0 4px rgba(129, 140, 248, 0.85);
-        }
-        .btn:disabled { opacity: 0.6; cursor: progress; transform: none; }
-        .btn.is-busy::before {
-            content: ""; width: 13px; height: 13px; border-radius: 50%;
-            border: 2px solid currentColor; border-right-color: transparent;
-            animation: spin 700ms linear infinite;
+        .btn:active { transform: scale(0.985); }
+        .btn:disabled { opacity: 0.62; cursor: progress; transform: none; }
+        .btn:focus-visible, .seg button:focus-visible, .link-btn:focus-visible, .guest-btn:focus-visible {
+            outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px rgba(52, 211, 153, 0.85);
         }
         .btn-primary {
-            background: #4f46e5; color: #fff;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(99, 102, 241, 0.5), 0 8px 20px -8px rgba(79, 70, 229, 0.7);
+            background: #10b981; color: #04130d;
+            border: 1px solid rgba(110, 231, 183, 0.45);
+            box-shadow: 0 10px 26px -10px rgba(16, 185, 129, 0.55);
         }
-        .btn-ghost { background: #18181b; color: #e4e4e7; box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.4); }
+        .btn-primary::after {
+            content: ""; position: absolute; inset: 0; pointer-events: none;
+            background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.32) 50%, transparent 70%);
+            transform: translateX(-120%);
+            transition: transform 520ms var(--ease-out);
+        }
         @media (hover: hover) and (pointer: fine) {
-            .btn-primary:hover:not(:disabled) { background: #6366f1; }
-            .btn-ghost:hover:not(:disabled) { background: #27272a; }
-            .link-btn:hover { color: #e4e4e7; }
-            .seg button:not([aria-selected="true"]):hover { color: #e4e4e7; }
+            .btn-primary:hover:not(:disabled) { background: #34d399; box-shadow: 0 14px 32px -10px rgba(16, 185, 129, 0.68); }
+            .btn-primary:hover:not(:disabled)::after { transform: translateX(120%); }
+            .link-btn:hover { color: #e2e8f0; }
+            .seg button:not([aria-selected="true"]):hover { color: #e2e8f0; }
+        }
+        .btn.is-busy::before {
+            content: ""; width: 14px; height: 14px; border-radius: 999px;
+            border: 2px solid currentColor; border-right-color: transparent;
+            animation: spin 680ms linear infinite;
         }
 
-        /* Segmented control with a sliding thumb (transform only) */
-        .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 0.75rem; background: rgba(24, 24, 27, 0.9); box-shadow: 0 0 0 1px var(--ring); }
-        .seg-thumb {
-            position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px);
-            border-radius: 0.5rem; background: #27272a; box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.4);
-            transition: transform 220ms var(--ease-out);
+        .guest-btn {
+            position: relative; width: 100%; text-align: left; padding: 1rem 1.125rem;
+            border-radius: 0.875rem; cursor: pointer;
+            background: rgba(16, 185, 129, 0.06);
+            border: 1px solid rgba(16, 185, 129, 0.28);
+            transition: transform 180ms var(--ease-out), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out);
         }
-        .seg[data-mode="signup"] .seg-thumb { transform: translateX(100%); }
-        .seg button { position: relative; z-index: 1; padding: 0.4rem 0; font-size: 0.75rem; font-weight: 600; color: #a1a1aa; border-radius: 0.5rem; cursor: pointer; transition: color 160ms var(--ease-out); }
-        .seg button[aria-selected="true"] { color: #fff; }
-
-        .link-btn { color: #a1a1aa; font-size: 0.6875rem; cursor: pointer; border-radius: 0.375rem; transition: color 160ms var(--ease-out); }
-
-        .guest-card {
-            text-align: left; width: 100%; padding: 1rem; border-radius: 1rem; cursor: pointer;
-            background: rgba(24, 24, 27, 0.7); box-shadow: 0 0 0 1px var(--ring), 0 1px 2px rgba(0, 0, 0, 0.35);
-            transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
-        }
-        .guest-card:active { transform: scale(0.99); }
-        .guest-card:disabled { opacity: 0.6; cursor: progress; transform: none; }
-        .guest-card:focus-visible { outline: none; box-shadow: 0 0 0 2px #09090b, 0 0 0 4px rgba(129, 140, 248, 0.85); }
+        .guest-btn:active { transform: scale(0.99); }
+        .guest-btn:disabled { opacity: 0.62; cursor: progress; transform: none; }
         @media (hover: hover) and (pointer: fine) {
-            .guest-card:hover:not(:disabled) { background: rgba(39, 39, 42, 0.8); box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35), 0 8px 24px -12px rgba(79, 70, 229, 0.5); }
+            .guest-btn:hover:not(:disabled) {
+                background: rgba(16, 185, 129, 0.11);
+                border-color: rgba(52, 211, 153, 0.55);
+            }
+            .guest-btn:hover .guest-arrow { transform: translateX(3px); }
+        }
+        .guest-arrow { transition: transform 200ms var(--ease-out); }
+
+        .pipeline-preview {
+            display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+        }
+        .pipe-node {
+            height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08);
+            overflow: hidden; position: relative;
+        }
+        .pipe-node::after {
+            content: ""; position: absolute; inset: 0; border-radius: 999px;
+            background: linear-gradient(90deg, #10b981, #22d3ee);
+            transform: scaleX(0); transform-origin: left;
+            animation: pipeRun 4.2s var(--ease-out) infinite;
+            animation-delay: calc(var(--n) * 0.22s);
         }
 
+        .link-btn { color: var(--muted); font-size: 0.72rem; cursor: pointer; transition: color 160ms var(--ease-out); }
         .error {
-            padding: 0.625rem 0.75rem; border-radius: 0.75rem; font-size: 0.75rem; color: #fda4af;
-            background: rgba(76, 5, 25, 0.35); box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.3);
+            padding: 0.65rem 0.85rem; border-radius: 0.75rem; font-size: 0.76rem; color: #fda4af;
+            background: rgba(136, 19, 55, 0.28); border: 1px solid rgba(244, 63, 94, 0.35);
         }
 
-        @keyframes enter { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+        .status-chip {
+            display: inline-flex; align-items: center; gap: 0.45rem;
+            padding: 0.32rem 0.7rem; border-radius: 999px; font-size: 0.68rem;
+            background: rgba(16, 22, 30, 0.85); border: 1px solid var(--border); color: #cbd5e1;
+        }
+        .dot-live {
+            width: 7px; height: 7px; border-radius: 999px; background: #10b981;
+            animation: pulseDot 2.2s ease-in-out infinite;
+        }
+
+        /* Animations */
+        @keyframes driftA { from { transform: translate(0, 0) scale(1); } to { transform: translate(45px, 32px) scale(1.08); } }
+        @keyframes driftB { from { transform: translate(0, 0) scale(1); } to { transform: translate(-40px, -28px) scale(1.06); } }
+        @keyframes eqPulse { 0%, 100% { transform: scaleY(0.5); opacity: 0.7; } 50% { transform: scaleY(1); opacity: 1; } }
+        @keyframes pipeRun {
+            0% { transform: scaleX(0); opacity: 0.2; }
+            24%, 72% { transform: scaleX(1); opacity: 1; }
+            100% { transform: scaleX(1); opacity: 0.15; }
+        }
+        @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .enter { animation: enter 280ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 60ms); }
+        @keyframes enter {
+            from { opacity: 0; transform: translateY(14px) scale(0.985); }
+            to { opacity: 1; transform: none; }
+        }
+        .enter { animation: enter 520ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 75ms); }
+        .row-reveal { animation: enter 240ms var(--ease-out) both; }
 
         @media (prefers-reduced-motion: reduce) {
-            .enter { animation-duration: 1ms; animation-delay: 0ms; }
-            .btn.is-busy::before { animation: none; }
-            .seg-thumb, .field, .btn, .guest-card { transition: none; }
+            .orb, .wave-bars span, .pipe-node::after, .dot-live, .btn.is-busy::before { animation: none !important; }
+            .pipe-node::after { transform: scaleX(1); opacity: 0.55; }
+            .enter, .row-reveal { animation-duration: 1ms; animation-delay: 0ms; }
+            .seg-thumb, .btn, .field, .guest-btn, .guest-arrow, .spotlight-card::before { transition: opacity 120ms linear, background-color 120ms linear, border-color 120ms linear; }
         }
     </style>
 </head>
-<body class="min-h-screen text-zinc-100 font-sans antialiased selection:bg-indigo-500 selection:text-white relative overflow-x-hidden">
-    <div class="glow absolute inset-x-0 top-0 h-96 pointer-events-none"></div>
-    <div class="dotted-grid absolute inset-0 pointer-events-none opacity-60"></div>
+<body class="min-h-screen relative flex flex-col">
+    <div class="backdrop" aria-hidden="true">
+        <div class="beam-line"></div>
+        <div class="orb orb-a"></div>
+        <div class="orb orb-b"></div>
+        <div class="grid-plane"></div>
+    </div>
 
-    <main class="relative max-w-4xl mx-auto px-5 py-10 sm:py-16">
-        <header class="enter flex items-center gap-3 mb-8" style="--i:0">
-            <span class="w-9 h-9 rounded-xl grid place-items-center bg-indigo-600 font-bold text-white surface-sm">V</span>
-            <div>
-                <div class="font-bold tracking-tight text-white">VoiceCode <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-violet-400">Autopilot Studio</span></div>
-                <div class="text-[11px] text-zinc-500 font-mono">Voice-driven, safety-audited coding agent</div>
+    <div class="relative z-10 w-full max-w-5xl mx-auto px-5 py-8 sm:py-14 flex-1 flex flex-col justify-center">
+        <!-- Brand Header -->
+        <header class="enter flex flex-wrap items-center justify-between gap-4 mb-10" style="--i:0">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-xl flex items-center justify-center bg-emerald-500/10 border border-emerald-400/30 shadow-lg shadow-emerald-950/50">
+                    <div class="wave-bars" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div>
+                    <div class="font-display font-bold text-lg text-white leading-tight">VoiceCode Autopilot Studio</div>
+                    <div class="text-xs text-slate-400 font-mono">Voice-driven, safety-audited coding agent</div>
+                </div>
+            </div>
+            <div class="status-chip font-mono" id="envBadge">
+                <span class="dot-live" aria-hidden="true"></span>
+                <span>Checking runtime...</span>
             </div>
         </header>
 
-        <div class="grid md:grid-cols-2 gap-5">
-
-            <!-- Sign in / Create account -->
-            <section class="enter surface rounded-2xl bg-zinc-900/60 backdrop-blur p-6 space-y-5" style="--i:1" aria-labelledby="authTitle">
-                <h1 id="authTitle" class="text-sm font-semibold text-white">Welcome to Autopilot</h1>
-
-                <div class="seg" id="seg" data-mode="signin" role="tablist">
-                    <span class="seg-thumb"></span>
-                    <button type="button" id="tabSignin" role="tab" aria-selected="true">Sign in</button>
-                    <button type="button" id="tabSignup" role="tab" aria-selected="false">Create account</button>
-                </div>
-
-                <form id="authForm" class="space-y-4" novalidate>
-                    <div id="nameRow" hidden>
-                        <label for="name" class="block text-[11px] font-medium text-zinc-400 mb-1.5">Name <span class="text-zinc-600">(optional)</span></label>
-                        <input id="name" class="field" type="text" autocomplete="name" maxlength="80" placeholder="Your name">
-                    </div>
-                    <div>
-                        <label for="email" class="block text-[11px] font-medium text-zinc-400 mb-1.5">Email</label>
-                        <input id="email" class="field" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
-                    </div>
-                    <div>
-                        <div class="flex items-center justify-between mb-1.5">
-                            <label for="password" class="block text-[11px] font-medium text-zinc-400">Password</label>
-                            <button type="button" id="togglePw" class="link-btn" aria-controls="password">Show</button>
-                        </div>
-                        <input id="password" class="field" type="password" autocomplete="current-password" maxlength="200" placeholder="At least 8 characters" required>
-                    </div>
-
-                    <div id="error" class="error" role="alert" hidden></div>
-
-                    <button id="submitBtn" type="submit" class="btn btn-primary">Sign in</button>
-                </form>
-
-                <p class="text-[11px] text-zinc-500 leading-relaxed">
-                    Passwords are hashed with scrypt and never stored in plain text. Your session lives in an
-                    HttpOnly cookie, and only you can see your chats and history.
-                </p>
-            </section>
-
-            <!-- Guest + benefits -->
-            <section class="enter surface rounded-2xl bg-zinc-900/60 backdrop-blur p-6 space-y-5" style="--i:2" aria-labelledby="guestTitle">
-                <div class="space-y-1">
-                    <h2 id="guestTitle" class="text-sm font-semibold text-white">Or explore instantly</h2>
-                    <p class="text-xs text-zinc-400 leading-relaxed balance">
-                        Open a private guest workspace with no sign-up. Nobody else can see it, and it deletes itself after 24 hours.
+        <!-- Main Asymmetric Workspace Grid -->
+        <main class="grid lg:grid-cols-12 gap-6 items-stretch">
+            <!-- Left: Product Story & Instant Guest -->
+            <section class="lg:col-span-7 spotlight-card p-7 sm:p-8 flex flex-col justify-between gap-7 enter" style="--i:1" aria-labelledby="guestTitle">
+                <div class="space-y-4">
+                    <h1 id="guestTitle" class="font-display text-3xl sm:text-4xl font-bold text-white leading-[1.08]">
+                        Speak a feature. Ship a tested patch.
+                    </h1>
+                    <p class="text-sm text-slate-400 leading-relaxed max-w-[54ch]">
+                        Turn voice or text instructions into a 7-step autonomous pipeline: prompt screening, structured patches, static safety audit, isolated pytest runs, and downloadable diffs.
                     </p>
                 </div>
 
-                <button id="guestBtn" type="button" class="guest-card">
-                    <div class="text-[10px] font-mono uppercase tracking-wider text-indigo-300">Guest workspace · 24 hours</div>
-                    <div class="mt-1 text-sm font-semibold text-white">Continue as guest</div>
-                    <div class="mt-1 text-xs text-zinc-400">Try voice commands, the 7-step pipeline and the safety audit right away.</div>
+                <!-- Live animated 7-step conduit preview -->
+                <div class="space-y-2.5 p-4 rounded-xl bg-black/35 border border-white/[0.06]">
+                    <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                        <span>7-step execution pipeline</span>
+                        <span class="text-emerald-400 tabular-nums">Guardrails active</span>
+                    </div>
+                    <div class="pipeline-preview" aria-hidden="true">
+                        <div class="pipe-node" style="--n:0"></div>
+                        <div class="pipe-node" style="--n:1"></div>
+                        <div class="pipe-node" style="--n:2"></div>
+                        <div class="pipe-node" style="--n:3"></div>
+                        <div class="pipe-node" style="--n:4"></div>
+                        <div class="pipe-node" style="--n:5"></div>
+                        <div class="pipe-node" style="--n:6"></div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-1 text-[11px] text-slate-400">
+                        <div class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            <span>Prompt audit</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-cyan-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                            <span>Isolated diff</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+                            <span>Pytest check</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Guest CTA -->
+                <button id="guestBtn" type="button" class="guest-btn flex items-center justify-between gap-4">
+                    <div>
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-300">Instant sandbox &middot; 24 hours</div>
+                        <div class="mt-1 font-display text-base font-semibold text-white">Continue as guest</div>
+                        <div class="mt-0.5 text-xs text-slate-400">Open a private workspace with saved chats and rollback. Auto-erased after 24h.</div>
+                    </div>
+                    <svg class="guest-arrow w-5 h-5 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                 </button>
-
-                <ul class="space-y-2.5 text-xs text-zinc-400">
-                    <li class="flex gap-2.5"><span class="text-indigo-400">●</span><span><span class="text-zinc-200 font-medium">Saved chats.</span> Come back to any past request, diff and audit log.</span></li>
-                    <li class="flex gap-2.5"><span class="text-indigo-400">●</span><span><span class="text-zinc-200 font-medium">Private by default.</span> Every account only sees its own history.</span></li>
-                    <li class="flex gap-2.5"><span class="text-indigo-400">●</span><span><span class="text-zinc-200 font-medium">Delete anytime.</span> One click removes your account and all its data.</span></li>
-                </ul>
             </section>
-        </div>
 
-        <p class="mt-8 text-center text-[11px] text-zinc-600 font-mono">Guest data is erased automatically. Create an account to keep your work.</p>
-    </main>
+            <!-- Right: Account Auth Form -->
+            <section class="lg:col-span-5 spotlight-card p-6 sm:p-7 flex flex-col justify-between gap-5 enter" style="--i:2" aria-labelledby="authTitle">
+                <div class="space-y-5">
+                    <div>
+                        <h2 id="authTitle" class="font-display text-xl font-bold text-white">Access your studio</h2>
+                        <p class="text-xs text-slate-400 mt-1">Sign in to keep your chats, diffs, and audit logs across sessions.</p>
+                    </div>
+
+                    <div class="seg" id="seg" data-mode="signin" role="tablist" aria-label="Authentication mode">
+                        <span class="seg-thumb" aria-hidden="true"></span>
+                        <button type="button" id="tabSignin" role="tab" aria-selected="true">Sign in</button>
+                        <button type="button" id="tabSignup" role="tab" aria-selected="false">Create account</button>
+                    </div>
+
+                    <form id="authForm" class="space-y-4" novalidate>
+                        <div id="nameRow" hidden>
+                            <label for="name" class="block text-xs font-medium text-slate-300 mb-1.5">Name <span class="text-slate-500">(optional)</span></label>
+                            <input id="name" class="field" type="text" autocomplete="name" maxlength="80" placeholder="Your name">
+                        </div>
+                        <div>
+                            <label for="email" class="block text-xs font-medium text-slate-300 mb-1.5">Email</label>
+                            <input id="email" class="field" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="password" class="block text-xs font-medium text-slate-300">Password</label>
+                                <button type="button" id="togglePw" class="link-btn" aria-controls="password">Show</button>
+                            </div>
+                            <input id="password" class="field" type="password" autocomplete="current-password" maxlength="200" placeholder="At least 8 characters" required>
+                        </div>
+
+                        <div id="error" class="error" role="alert" hidden></div>
+
+                        <button id="submitBtn" type="submit" class="btn btn-primary">Sign in to Studio</button>
+                    </form>
+                </div>
+
+                <p class="text-[11px] text-slate-500 leading-relaxed pt-3 border-t border-white/[0.06]">
+                    Passwords use scrypt hashing inside an HttpOnly session cookie. Only your account can access your chats and history.
+                </p>
+            </section>
+        </main>
+
+        <footer class="enter mt-8 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-mono" style="--i:3">
+            <span>VoiceCode Autopilot Studio</span>
+            <span>Isolated workspaces &middot; Delete your account anytime</span>
+        </footer>
+    </div>
 
     <script>
         const $ = (id) => document.getElementById(id);
         let mode = "signin";
         let busy = false;
+
+        /* Pointer spotlight sheen on cards */
+        document.querySelectorAll(".spotlight-card").forEach((card) => {
+            card.addEventListener("pointermove", (e) => {
+                const r = card.getBoundingClientRect();
+                card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+                card.style.setProperty("--my", `${e.clientY - r.top}px`);
+            });
+        });
+
+        /* Fetch live runtime mode */
+        fetch("/api/system/status")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => {
+                const el = $("envBadge").querySelector("span:last-child");
+                if (!d || !el) return;
+                const env = d.mode === "serverless" ? "Cloud Sandbox" : "Local Studio";
+                const llm = d.llm_configured ? "LLM live" : "Demo mode";
+                el.textContent = `${env} · ${llm}`;
+            })
+            .catch(() => {
+                const el = $("envBadge").querySelector("span:last-child");
+                if (el) el.textContent = "Studio ready";
+            });
 
         function setMode(next) {
             mode = next;
@@ -204,11 +426,15 @@
             $("seg").dataset.mode = next;
             $("tabSignin").setAttribute("aria-selected", String(!signup));
             $("tabSignup").setAttribute("aria-selected", String(signup));
-            $("submitBtn").textContent = signup ? "Create account" : "Sign in";
+            $("submitBtn").textContent = signup ? "Create account" : "Sign in to Studio";
             $("password").autocomplete = signup ? "new-password" : "current-password";
             const row = $("nameRow");
             row.hidden = !signup;
-            if (signup) { row.classList.remove("enter"); void row.offsetWidth; row.classList.add("enter"); }
+            if (signup) {
+                row.classList.remove("row-reveal");
+                void row.offsetWidth;
+                row.classList.add("row-reveal");
+            }
             showError("");
             history.replaceState(null, "", signup ? "#signup" : location.pathname);
         }
@@ -217,19 +443,24 @@
             const el = $("error");
             el.textContent = message;
             el.hidden = !message;
-            if (message) { el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); }
+            if (message) {
+                el.classList.remove("row-reveal");
+                void el.offsetWidth;
+                el.classList.add("row-reveal");
+            }
         }
 
         function setBusy(next, button) {
             busy = next;
             ["submitBtn", "guestBtn", "tabSignin", "tabSignup"].forEach((id) => { $(id).disabled = next; });
             $("submitBtn").classList.toggle("is-busy", next && button === "submit");
+            $("guestBtn").style.opacity = next && button === "guest" ? "0.7" : "";
         }
 
         function errorText(data, status) {
             if (data && typeof data.detail === "string") return data.detail;
             if (data && Array.isArray(data.detail) && data.detail[0] && data.detail[0].msg) return data.detail[0].msg;
-            return `Something went wrong (status ${status}). Please try again.`;
+            return `Request failed (status ${status}). Please try again.`;
         }
 
         async function post(path, body) {
@@ -249,9 +480,9 @@
             if (busy) return;
             const email = $("email").value.trim();
             const password = $("password").value;
-            if (!email || !email.includes("@")) { showError("Please enter a valid email address."); $("email").focus(); return; }
+            if (!email || !email.includes("@")) { showError("Enter a valid email address."); $("email").focus(); return; }
             if (mode === "signup" && password.length < 8) { showError("Password must be at least 8 characters."); $("password").focus(); return; }
-            if (!password) { showError("Please enter your password."); $("password").focus(); return; }
+            if (!password) { showError("Enter your password."); $("password").focus(); return; }
 
             showError("");
             setBusy(true, "submit");
